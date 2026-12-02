@@ -1,3 +1,10 @@
+# Unreleased
+
+- added `track-db export lts`: the center line of a track as the reference line of the EPFL RT
+  lap time simulator (`<name>_track.mat`, struct T with s, x, y, psi, kappa, length_m, ...;
+  needs the `lts` extra, scipy). Closed or open tracks, a closed track starting at its start
+  line. `<name>_meta.json` may set `closed` and `provenance`.
+
 # v4.0.0
 
 **Breaking:** track_database is now a command line tool to check, plot, generate and mirror

@@ -5,6 +5,7 @@ track-db: command line tool to check, plot, generate and mirror track folders.
     track-db plot <track folder> [--save plot.png]
     track-db generate random <tracks folder> [--count 20] [--start-seed 0] ...
     track-db mirror <track folder> <new track folder>
+    track-db export lts <track folder or tracks folder>... --out <folder>
 """
 
 import argparse
@@ -13,7 +14,8 @@ import os
 import sys
 from dataclasses import fields, replace
 
-from .contract import check_path
+from .contract import check_path, check_track
+from .lts import LtsParams, export_folder
 from .random_track import RandomTrackParams, generate_random_track
 from .tracks import load_track, save_track
 from .mirror import mirror
@@ -90,10 +92,45 @@ def _mirror(args) -> int:
     return 0
 
 
+def _track_folders(path: str) -> list:
+    """``path`` if it is a track folder, else its track sub-folders."""
+    path = os.path.normpath(os.path.expanduser(path))
+    name = os.path.basename(path)
+    if os.path.isfile(os.path.join(path, f"{name}_center_line.csv")):
+        return [path]
+    if not os.path.isdir(path):
+        raise ValueError(f"{path} is not a folder")
+    return [
+        os.path.join(path, d)
+        for d in sorted(os.listdir(path))
+        if os.path.isfile(os.path.join(path, d, f"{d}_center_line.csv"))
+    ]
+
+
+def _export_lts(args) -> int:
+    params = LtsParams(ds=args.ds, smooth_m=args.smooth, closed=args.closed)
+    folders = [f for path in args.paths for f in _track_folders(path)]
+    failed = 0
+    for folder in folders:
+        errors = check_track(folder).errors
+        if errors:
+            failed += 1
+            print(f"FAIL  {folder}: {len(errors)} contract errors (run track-db check)")
+            continue
+        lts = export_folder(folder, args.out, params)
+        print(
+            f"{os.path.join(args.out, lts.name)}: {'closed' if lts.closed else 'open'}, "
+            f"{lts.length_m:6.1f} m, min radius {lts.min_radius_m:5.2f} m, "
+            f"width >= {min(lts.w_left.min(), lts.w_right.min()) * 2:.2f} m"
+        )
+    print(f"{len(folders) - failed}/{len(folders)} tracks exported")
+    return 1 if failed or not folders else 0
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="track-db",
-        description="Check, plot, generate and mirror track folders "
+        description="Check, plot, generate, mirror and export track folders "
         "(<name>/<name>_cones.csv and <name>/<name>_center_line.csv).",
     )
     commands = parser.add_subparsers(dest="command", required=True)
@@ -164,6 +201,51 @@ def _parser() -> argparse.ArgumentParser:
         "--force", action="store_true", help="overwrite the new track folder"
     )
     p.set_defaults(run=_mirror)
+
+    p = commands.add_parser("export", help="export tracks to other tools")
+    kinds = p.add_subparsers(dest="kind", required=True)
+    p = kinds.add_parser(
+        "lts",
+        help="reference line for the EPFL RT lap time simulator (needs scipy)",
+        description="Writes <out>/<name>/<name>_track.mat (MATLAB struct T: s, x, y, psi, "
+        "kappa, length_m, closed, wL, wR, edgeL, edgeR, ...) and <name>_track.csv from the "
+        "center line of each track. A closed track starts at its start line. See "
+        "track_database/lts.py.",
+    )
+    p.add_argument(
+        "paths", nargs="+", help="track folders, or folders containing track folders"
+    )
+    p.add_argument("--out", required=True, help="folder in which <name>/ is written")
+    defaults = LtsParams()
+    p.add_argument(
+        "--ds",
+        type=float,
+        default=defaults.ds,
+        help=f"spacing [m] (default {defaults.ds})",
+    )
+    p.add_argument(
+        "--smooth",
+        type=float,
+        default=defaults.smooth_m,
+        help=f"Gaussian smoothing [m] (default {defaults.smooth_m})",
+    )
+    closure = p.add_mutually_exclusive_group()
+    closure.add_argument(
+        "--closed",
+        dest="closed",
+        action="store_const",
+        const=True,
+        default=None,
+        help="force a closed track (default: <name>_meta.json, else the end-start gap)",
+    )
+    closure.add_argument(
+        "--open",
+        dest="closed",
+        action="store_const",
+        const=False,
+        help="force an open track",
+    )
+    p.set_defaults(run=_export_lts)
     return parser
 
 
