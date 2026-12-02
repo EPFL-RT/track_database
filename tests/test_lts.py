@@ -134,3 +134,13 @@ def test_cli_export_refuses_broken_tracks(tmp_path, track_folder):
     with open(os.path.join(track_folder, "straight_center_line.csv"), "a") as f:
         f.write("1.0,nan,1.5,1.5\n")
     assert main(["export", "lts", track_folder, "--out", str(tmp_path / "o")]) == 1
+
+
+def test_open_track_start_line_is_the_first_orange_group(track):
+    # big orange cones at the start (y = 0) and at a finish line (y = 25)
+    finish = np.array([[-1.6, 25.0], [1.6, 25.0]])
+    track.cones = np.vstack((track.cones, finish))
+    track.colors = track.colors + ["big_orange"] * 2
+    track.sides = track.sides + ["left", "right"]
+    lts = to_lts(track)
+    assert lts.s_start_line == pytest.approx(5.0, abs=lts.s[1])

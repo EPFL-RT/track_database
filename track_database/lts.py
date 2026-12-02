@@ -16,7 +16,9 @@ a Gaussian: it does not shrink the corners as a plain Gaussian does).
 A track is closed when its center line ends near its first point (within 1.5 times its longest
 segment), unless ``<name>_meta.json`` contains ``"closed": true`` or ``false``. The s = 0 point
 of a closed track is moved to its start line (the big orange cones). An open track keeps its
-first center line point, e.g. the BRAINS spawn 6 m before the start line, as s = 0.
+first center line point, e.g. the BRAINS spawn 6 m before the start line, as s = 0; its
+start line is the first group of big orange cones along the line (an autocross also has
+big orange cones at its finish line).
 """
 
 import json
@@ -195,12 +197,23 @@ def _derivative(values: np.ndarray, ds: float, closed: bool) -> np.ndarray:
     return np.gradient(values, ds)
 
 
-def _start_station(line: np.ndarray, s: np.ndarray, track: Track) -> Optional[float]:
-    """Station of the start line: the point of the line nearest to the big orange cones."""
+def _start_station(
+    line: np.ndarray, s: np.ndarray, track: Track, closed: bool
+) -> Optional[float]:
+    """Station of the start line. The big orange cones are grouped along the line (cones less
+    than 4 m apart in station belong to the same line, e.g. 1 m before and after it); the start
+    line is the first group (open track: the start before the finish) or, on a closed track,
+    the group with the most cones. Its station is that of the line point nearest to the
+    group's center."""
     orange = track.cones_of("big_orange")
     if len(orange) < 2:
         return None
-    k = np.argmin(np.hypot(*(line - orange.mean(axis=0)).T))
+    nearest = np.argmin(np.hypot(*(orange[:, None] - line[None]).transpose(2, 0, 1)), 1)
+    order = np.argsort(s[nearest])
+    stations = s[nearest][order]
+    groups = np.split(order, np.flatnonzero(np.diff(stations) > 4.0) + 1)
+    group = max(groups, key=len) if closed else groups[0]
+    k = np.argmin(np.hypot(*(line - orange[group].mean(axis=0)).T))
     return float(s[k])
 
 
@@ -250,7 +263,7 @@ def to_lts(
     else:
         w = np.column_stack([np.interp(s, s_points, widths[:, k]) for k in (0, 1)])
 
-    s_start = _start_station(line, s, track)
+    s_start = _start_station(line, s, track, closed)
     if closed and s_start is not None:
         shift = int(round(s_start / ds)) % len(line)
         line, w = np.roll(line, -shift, axis=0), np.roll(w, -shift, axis=0)
