@@ -6,6 +6,9 @@
   line. `<name>_meta.json` may set `closed` and `provenance`. Open courses are refused
   without `--allow-open` (the LTS `make_trajectory` closes every track); existing files are
   not replaced without `--force`.
+- added `track-db generate fs`: Formula Student endurance laps (closed) and autocross courses
+  (open) built from FS elements (clothoid corners, hairpins, chicanes, slaloms) following FS
+  Rules 2026 D 6.1 / D 7.1 and DS 1.3, with their features in `<name>_meta.json`.
 
 # v4.0.0
 

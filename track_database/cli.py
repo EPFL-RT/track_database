@@ -4,6 +4,7 @@ track-db: command line tool to check, plot, generate and mirror track folders.
     track-db check <track folder or tracks folder>...
     track-db plot <track folder> [--save plot.png]
     track-db generate random <tracks folder> [--count 20] [--start-seed 0] ...
+    track-db generate fs <tracks folder> --event endurance|autocross [--count 5] ...
     track-db mirror <track folder> <new track folder>
     track-db export lts <track folder or tracks folder>... --out <folder>
 """
@@ -19,6 +20,7 @@ import numpy as np
 from .contract import check_path, check_track
 from .lts import LtsParams, export_folder
 from .random_track import RandomTrackParams, generate_random_track
+from .fs_track import EVENTS, FsTrackParams, generate_fs_track
 from .tracks import load_track, save_track
 from .mirror import mirror
 
@@ -77,6 +79,38 @@ def _generate_random(args) -> int:
         print(
             f"{folder}: {info['length_m']:6.1f} m, {len(track.center_line)} center points, "
             f"min radius {info['center_line_min_radius_m']:.2f} m"
+        )
+    return 0
+
+
+def _generate_fs(args) -> int:
+    params = FsTrackParams(
+        event=args.event,
+        target_length=args.target_length,
+        direction=args.direction,
+        spacing=args.spacing,
+    )
+    prefix = args.prefix or f"fs_{args.event}_"
+    seeds = range(args.start_seed, args.start_seed + args.count)
+    names = [f"{prefix}{seed:03d}" for seed in seeds]
+    existing = [n for n in names if os.path.exists(os.path.join(args.out, n))]
+    if existing and not args.force:
+        print(
+            f"{', '.join(existing)} already exist in {args.out}, "
+            "use --force to overwrite them",
+            file=sys.stderr,
+        )
+        return 1
+    for seed, name in zip(seeds, names):
+        track, info = generate_fs_track(seed, name, params)
+        folder = save_track(track, args.out, decimals=4)
+        with open(os.path.join(folder, f"{name}_meta.json"), "w") as f:
+            f.write(json.dumps(info, indent=2) + "\n")
+        c = info["checks"]
+        print(
+            f"{folder}: {args.event} {info['length_m']:6.1f} m, "
+            f"{', '.join(f['type'] for f in info['features'])}; min radius "
+            f"{c['min_radius_m']:.2f} m, longest straight {c['straight_max_m']:.0f} m"
         )
     return 0
 
@@ -189,6 +223,43 @@ def _parser() -> argparse.ArgumentParser:
             help=f"(default {getattr(defaults, f.name):.4g})",
         )
     p.set_defaults(run=_generate_random)
+
+    p = kinds.add_parser(
+        "fs",
+        help="Formula Student endurance laps or autocross courses built from FS elements",
+        description="Writes <out>/<prefix><seed>/ for each seed: clothoid corners, "
+        "hairpins, chicanes and slaloms following FS Rules 2026 D 6.1 / D 7.1 and the "
+        "cone layout of DS 1.3, with a <name>_meta.json of the features (center line "
+        "stations), the checks and the parameters. Endurance laps are closed, autocross "
+        "courses open (they end at the finish line, on the start straight before the "
+        "start line). The car spawns at (0, 0) facing +y, 6 m before the start line. The "
+        "same seed always gives the same track. See track_database/fs_track.py.",
+    )
+    p.add_argument("out", help="tracks folder in which the track folders are created")
+    p.add_argument("--event", choices=EVENTS, default="endurance")
+    p.add_argument("--count", type=int, default=5, help="number of tracks (default 5)")
+    p.add_argument("--start-seed", type=int, default=0, help="seed of the first track")
+    p.add_argument("--prefix", help="name prefix (default fs_<event>_)")
+    fs_defaults = FsTrackParams()
+    p.add_argument(
+        "--target-length",
+        type=float,
+        default=fs_defaults.target_length,
+        help=f"[m] lap or course length (default {fs_defaults.target_length:.0f})",
+    )
+    p.add_argument(
+        "--direction", choices=("random", "ccw", "cw"), default=fs_defaults.direction
+    )
+    p.add_argument(
+        "--spacing",
+        type=float,
+        default=fs_defaults.spacing,
+        help=f"[m] center line point spacing (default {fs_defaults.spacing})",
+    )
+    p.add_argument(
+        "--force", action="store_true", help="overwrite existing track folders"
+    )
+    p.set_defaults(run=_generate_fs)
 
     p = commands.add_parser(
         "mirror",
