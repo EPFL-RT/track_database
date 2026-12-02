@@ -14,6 +14,8 @@ import os
 import sys
 from dataclasses import fields, replace
 
+import numpy as np
+
 from .contract import check_path, check_track
 from .lts import LtsParams, export_folder
 from .random_track import RandomTrackParams, generate_random_track
@@ -121,7 +123,7 @@ def _export_lts(args) -> int:
         print(
             f"{os.path.join(args.out, lts.name)}: {'closed' if lts.closed else 'open'}, "
             f"{lts.length_m:6.1f} m, min radius {lts.min_radius_m:5.2f} m, "
-            f"width >= {min(lts.w_left.min(), lts.w_right.min()) * 2:.2f} m"
+            f"min width {np.min(lts.w_left + lts.w_right):.2f} m"
         )
     print(f"{len(folders) - failed}/{len(folders)} tracks exported")
     return 1 if failed or not folders else 0
