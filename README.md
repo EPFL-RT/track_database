@@ -42,7 +42,7 @@ track-db mirror ~/brains/tracks/fsds_competition_1 ~/brains/tracks/fsds_competit
 - `generate fs` writes Formula Student tracks built from FS elements, `--event endurance`
   (closed laps of about 1 km, D 7.1) or `--event autocross` (open courses, D 6.1): clothoid
   corners (no curvature jumps), hairpins, chicanes and slaloms (cones in a line), at most
-  80 m straights, at least 3 m wide, 4.5 m minimum center line radius, cones at most 5 m
+  80 m straights, a constant width of 3.5 to 4.5 m, 4.5 m minimum center line radius, cones at most 5 m
   apart (DS 1.3) and big orange cones at the start (and finish) lines. The car spawns at
   (0, 0) facing +y, 6 m before the start line; an autocross ends at its finish line, on the
   start straight before the start line. `<name>_meta.json` lists the features with their

@@ -39,23 +39,25 @@ def test_same_seed_same_track():
 
 
 def test_corner_turns_and_curvature_is_continuous():
-    elements = _corner(math.radians(90), 10.0, 0.05, 4.0)
+    elements = _corner(math.radians(90), 10.0)
     g = _integrate(elements, 0.01)
-    assert g["psi_end"] == pytest.approx(math.pi / 2)
+    assert g["psi"][-1] == pytest.approx(math.pi / 2)
     assert np.max(np.abs(g["kappa"])) == pytest.approx(0.1)
     assert np.max(np.abs(np.diff(g["kappa"]) / np.diff(g["s"]))) <= 0.05 + 1e-9
 
 
 def test_slalom_passes_its_cones_at_the_offset():
-    e = _slalom(5, 10.0, 1.2, 1, 4.0, None)
-    sl = e.slalom
-    assert e.psi_rel[0] == pytest.approx(0, abs=1e-9)
-    assert e.psi_rel[-1] == pytest.approx(0, abs=1e-9)
-    assert sl["y_rel"][-1] == pytest.approx(0, abs=1e-9)  # no net offset
-    path = np.column_stack((sl["x_rel"], sl["y_rel"]))
-    for cone in sl["cones"]:
+    e, x, y = _slalom(5, 10.0, 1.2, 1)
+    psi = e.tab[1]
+    assert psi[0] == pytest.approx(0, abs=1e-9)
+    assert psi[-1] == pytest.approx(0, abs=1e-9)
+    assert y[-1] == pytest.approx(0, abs=1e-9)  # no net offset
+    path = np.column_stack((x, y))
+    for cone in e.tab[3]:
         assert np.min(np.hypot(*(path - cone).T)) == pytest.approx(1.2, abs=0.05)
-    np.testing.assert_allclose(np.diff(sl["cones"][:, 0]), 10.0)
+    np.testing.assert_allclose(np.diff(e.tab[3][:, 0]), 10.0)
+    # curvature continuous: no step at the ends or at the joins with the cosine
+    assert np.max(np.abs(np.diff(e.tab[2]))) < 0.01
 
 
 @pytest.mark.parametrize("event", ["endurance", "autocross"])
@@ -63,7 +65,7 @@ def test_tracks_follow_the_rules(event, endurance, autocross):
     track, info = endurance if event == "endurance" else autocross
     c = info["checks"]
     assert c["straight_max_m"] <= 80
-    assert c["min_width_m"] >= 3
+    assert c["width_m"] >= 3
     assert c["min_radius_m"] >= 4.45
     assert c["clearance_m"] >= 1.5
     assert abs(info["length_m"] - 1000) <= (100 if event == "endurance" else 200)
