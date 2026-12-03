@@ -198,13 +198,13 @@ def _derivative(values: np.ndarray, ds: float, closed: bool) -> np.ndarray:
 
 
 def _start_station(
-    line: np.ndarray, s: np.ndarray, track: Track, closed: bool
+    line: np.ndarray, s: np.ndarray, track: Track, closed: bool, length: float
 ) -> Optional[float]:
     """Station of the start line. The big orange cones are grouped along the line (cones less
-    than 4 m apart in station belong to the same line, e.g. 1 m before and after it); the start
-    line is the first group (open track: the start before the finish) or, on a closed track,
-    the group with the most cones. Its station is that of the line point nearest to the
-    group's center."""
+    than 4 m apart in station belong to the same line, e.g. 1 m before and after it; on a
+    closed track also across the end of the loop); the start line is the first group (open
+    track: the start before the finish) or, on a closed track, the group with the most cones.
+    Its station is that of the line point nearest to the group's center."""
     orange = track.cones_of("big_orange")
     if len(orange) < 2:
         return None
@@ -212,6 +212,8 @@ def _start_station(
     order = np.argsort(s[nearest])
     stations = s[nearest][order]
     groups = np.split(order, np.flatnonzero(np.diff(stations) > 4.0) + 1)
+    if closed and len(groups) > 1 and stations[0] + length - stations[-1] <= 4.0:
+        groups = [np.concatenate((groups[-1], groups[0]))] + groups[1:-1]
     group = max(groups, key=len) if closed else groups[0]
     k = np.argmin(np.hypot(*(line - orange[group].mean(axis=0)).T))
     return float(s[k])
@@ -263,7 +265,7 @@ def to_lts(
     else:
         w = np.column_stack([np.interp(s, s_points, widths[:, k]) for k in (0, 1)])
 
-    s_start = _start_station(line, s, track, closed)
+    s_start = _start_station(line, s, track, closed, length)
     if closed and s_start is not None:
         shift = int(round(s_start / ds)) % len(line)
         line, w = np.roll(line, -shift, axis=0), np.roll(w, -shift, axis=0)
@@ -289,10 +291,11 @@ def to_lts(
     )
 
 
-def save_lts(lts: LtsTrack, folder: str) -> str:
+def save_lts(lts: LtsTrack, folder: str, force: bool = False) -> str:
     """
     Writes ``folder/<name>/<name>_track.mat`` (struct ``T``, needs scipy) and
-    ``<name>_track.csv`` (s, x, y, psi, kappa, wL, wR), and returns the .mat path.
+    ``<name>_track.csv`` (s, x, y, psi, kappa, wL, wR), and returns the .mat path. Existing
+    files are only replaced with ``force``.
     """
     try:
         from scipy.io import savemat
@@ -301,8 +304,11 @@ def save_lts(lts: LtsTrack, folder: str) -> str:
             "writing .mat files needs scipy: pip install 'track_database[lts]'"
         ) from e
     out = os.path.join(os.path.expanduser(folder), lts.name)
-    os.makedirs(out, exist_ok=True)
     base = os.path.join(out, f"{lts.name}_track")
+    existing = [f for f in (base + ".mat", base + ".csv") if os.path.exists(f)]
+    if existing and not force:
+        raise FileExistsError(f"{existing[0]} exists, use --force to replace it")
+    os.makedirs(out, exist_ok=True)
     savemat(base + ".mat", {"T": lts.to_struct()}, oned_as="column")
     table = np.column_stack(
         (lts.s, lts.x, lts.y, lts.psi, lts.kappa, lts.w_left, lts.w_right)
@@ -318,11 +324,32 @@ def save_lts(lts: LtsTrack, folder: str) -> str:
     return base + ".mat"
 
 
-def export_folder(folder: str, out: str, params: LtsParams = None) -> LtsTrack:
-    """Loads the track folder ``folder``, exports it to ``out`` and returns the line."""
+class OpenCourseError(ValueError):
+    pass
+
+
+def export_folder(
+    folder: str,
+    out: str,
+    params: LtsParams = None,
+    force: bool = False,
+    allow_open: bool = False,
+) -> LtsTrack:
+    """
+    Loads the track folder ``folder``, exports it to ``out`` and returns the line. An open
+    course is refused unless ``allow_open``: the LTS ``make_trajectory`` closes every track
+    (it joins the last point to the first and makes the speed profile periodic), so an open
+    course needs an open-course trajectory, not ``make_trajectory``.
+    """
     track = load_track(folder)
     meta = read_meta(folder)
     provenance = meta.get("provenance") or f"track_database export of {track.name}"
     lts = to_lts(track, params, meta, provenance)
-    save_lts(lts, out)
+    if not lts.closed and not allow_open:
+        raise OpenCourseError(
+            f"{track.name} is an open course: the LTS make_trajectory closes every track "
+            "(finish joined to start, periodic speed profile). Use --allow-open only with "
+            "an open-course trajectory"
+        )
+    save_lts(lts, out, force)
     return lts

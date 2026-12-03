@@ -119,7 +119,12 @@ def _export_lts(args) -> int:
             failed += 1
             print(f"FAIL  {folder}: {len(errors)} contract errors (run track-db check)")
             continue
-        lts = export_folder(folder, args.out, params)
+        try:
+            lts = export_folder(folder, args.out, params, args.force, args.allow_open)
+        except (FileExistsError, ValueError) as e:
+            failed += 1
+            print(f"FAIL  {folder}: {e}")
+            continue
         print(
             f"{os.path.join(args.out, lts.name)}: {'closed' if lts.closed else 'open'}, "
             f"{lts.length_m:6.1f} m, min radius {lts.min_radius_m:5.2f} m, "
@@ -246,6 +251,15 @@ def _parser() -> argparse.ArgumentParser:
         action="store_const",
         const=False,
         help="force an open track",
+    )
+    p.add_argument(
+        "--allow-open",
+        action="store_true",
+        help="also export open courses (refused by default: the LTS make_trajectory closes "
+        "every track, so an open course needs an open-course trajectory)",
+    )
+    p.add_argument(
+        "--force", action="store_true", help="replace existing <name>_track files"
     )
     p.set_defaults(run=_export_lts)
     return parser

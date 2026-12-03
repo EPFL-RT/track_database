@@ -65,6 +65,10 @@ corner radii: on a 4.5 m circle the length and curvature are within 0.1 %).
   (s = 0) at its start line (the big orange cones).
 - An **open** track (e.g. an autocross) keeps its first center line point as s = 0: on the
   BRAINS tracks, the spawn 6 m before the start line (`s_start_line` gives the line).
+- **Open courses are refused** unless `--allow-open` is given: the LTS `make_trajectory`
+  closes every track (it joins the last point to the first and makes the speed profile
+  periodic), so an open course needs an open-course trajectory in the LTS first.
+- Existing `<name>_track` files are not replaced without `--force`.
 - Tracks with contract errors are not exported (run `track-db check`).
 
 `<name>_meta.json` is optional. Besides what `generate random` writes, `export lts` reads

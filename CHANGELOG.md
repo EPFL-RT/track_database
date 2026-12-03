@@ -3,7 +3,9 @@
 - added `track-db export lts`: the center line of a track as the reference line of the EPFL RT
   lap time simulator (`<name>_track.mat`, struct T with s, x, y, psi, kappa, length_m, ...;
   needs the `lts` extra, scipy). Closed or open tracks, a closed track starting at its start
-  line. `<name>_meta.json` may set `closed` and `provenance`.
+  line. `<name>_meta.json` may set `closed` and `provenance`. Open courses are refused
+  without `--allow-open` (the LTS `make_trajectory` closes every track); existing files are
+  not replaced without `--force`.
 
 # v4.0.0
 

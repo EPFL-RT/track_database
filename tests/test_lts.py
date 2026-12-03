@@ -1,4 +1,5 @@
 import json
+import math
 import os
 
 import numpy as np
@@ -123,7 +124,10 @@ def test_cli_export(tmp_path, track_folder):
     with open(meta, "w") as f:
         json.dump({"provenance": "unit test"}, f)
     out = tmp_path / "lts"
-    assert main(["export", "lts", tracks, "--out", str(out)]) == 0
+    # the straight conftest track is open: refused without --allow-open
+    assert main(["export", "lts", tracks, "--out", str(out)]) == 1
+    assert not (out / "straight").exists()
+    assert main(["export", "lts", tracks, "--out", str(out), "--allow-open"]) == 0
     loadmat = pytest.importorskip("scipy.io").loadmat
     T = loadmat(out / "straight" / "straight_track.mat", squeeze_me=True)["T"]
     assert T["provenance"].item() == "unit test"
@@ -144,3 +148,32 @@ def test_open_track_start_line_is_the_first_orange_group(track):
     track.sides = track.sides + ["left", "right"]
     lts = to_lts(track)
     assert lts.s_start_line == pytest.approx(5.0, abs=lts.s[1])
+
+
+def test_cli_export_does_not_overwrite(tmp_path):
+    pytest.importorskip("scipy")
+    track = circle()
+    track.cones = np.array([[-11.5, 0.0], [-8.5, 0.0]])
+    track.colors, track.sides = ["big_orange"] * 2, ["unknown"] * 2
+    folder = save_track(track, str(tmp_path / "tracks"))
+    out = str(tmp_path / "lts")
+    assert main(["export", "lts", folder, "--out", out]) == 0
+    mat = os.path.join(out, "circle", "circle_track.mat")
+    before = os.path.getmtime(mat)
+    assert main(["export", "lts", folder, "--out", out]) == 1
+    assert os.path.getmtime(mat) == before
+    assert main(["export", "lts", folder, "--out", out, "--force"]) == 0
+
+
+def test_closed_start_line_across_the_end_of_the_loop():
+    # cone rows 1 m before and after the start line at angle pi, the center line starting
+    # between them: both rows are one line, s = 0 goes to the line, not to one row
+    for start in (math.pi - 0.05, math.pi + 0.05):
+        track = circle(radius=10.0, n=200, start=start)
+        rows = [math.pi - 0.1, math.pi + 0.1]  # +-1 m along the circle
+        track.cones = np.array(
+            [[r * math.cos(a), r * math.sin(a)] for a in rows for r in (8.5, 11.5)]
+        )
+        track.colors, track.sides = ["big_orange"] * 4, ["unknown"] * 4
+        lts = to_lts(track)
+        np.testing.assert_allclose([lts.x[0], lts.y[0]], [-10, 0], atol=0.3)
