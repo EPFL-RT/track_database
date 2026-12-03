@@ -47,7 +47,8 @@ track-db mirror ~/brains/tracks/fsds_competition_1 ~/brains/tracks/fsds_competit
   (0, 0) facing +y, 6 m before the start line; an autocross ends at its finish line, on the
   start straight before the start line. `<name>_meta.json` lists the features with their
   center line stations, the checks and the parameters. Ported from the EPFL RT lap time
-  simulator generator (track-gen); the same seed always gives the same track.
+  simulator generator (track-gen); the same seed always gives the same track. `export lts`
+  refuses the open autocross courses without `--allow-open` (see below).
 - `mirror` writes the mirror image of a track, named after its new folder. It mirrors
   across the start axis, so the start and its direction don't change. Blue and yellow
   cones are swapped so that blue cones stay on the left.
