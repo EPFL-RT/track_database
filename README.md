@@ -54,7 +54,8 @@ track-db export lts ~/brains/tracks/fsds_competition_1 --out ~/lts_tracks --ds 0
 a MATLAB struct `T` with the fields of the LTS tracks: column vectors `s` (from 0, [m]), `x`,
 `y` [m], `psi` (continuous heading [rad]), `kappa` (positive to the left [1/m]), and
 `length_m`. It adds `closed`, `wL`/`wR` (left/right widths [m]), `edgeL`/`edgeR` (borders,
-N x 2), `s_start_line`, `name` and `provenance`; `<name>_track.csv` has the same columns.
+N x 2), `s_start_line`, `name` and `provenance`; `<name>_track.csv` has `s, x, y, psi, kappa,
+wL, wR`.
 The reference line is the center line, joined by a centripetal Catmull-Rom spline, resampled
 every `--ds` and smoothed (`--smooth`, a Gaussian with Tukey's twicing, which keeps the
 corner radii: on a 4.5 m circle the length and curvature are within 0.1 %).
@@ -116,6 +117,10 @@ track.cones, track.colors, track.sides     # (N, 2) positions, one color and sid
 track.center_line, track.widths            # (M, 2) points, (M, 2) right and left widths
 save_track(mirror(track), "/tmp/tracks")   # writes /tmp/tracks/fsds_competition_1/
 check_track("/tmp/tracks/fsds_competition_1").errors
+
+from track_database.lts import save_lts, to_lts
+lts = to_lts(track)                        # s, x, y, psi, kappa, length_m, closed, ...
+save_lts(lts, "/tmp/lts_tracks")           # <name>/<name>_track.mat (needs scipy)
 ```
 
 ## Development
