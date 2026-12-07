@@ -132,6 +132,9 @@ check_track("/tmp/tracks/fsds_competition_1").errors
 from track_database.lts import save_lts, to_lts
 lts = to_lts(track)                        # s, x, y, psi, kappa, length_m, closed, ...
 save_lts(lts, "/tmp/lts_tracks")           # <name>/<name>_track.mat (needs scipy)
+
+from track_database.fs_track import FsTrackParams, generate_fs_track
+track, info = generate_fs_track(7, "fs_endurance_007", FsTrackParams(event="endurance"))
 ```
 
 ## Development
