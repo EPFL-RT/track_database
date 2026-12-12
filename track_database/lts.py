@@ -96,7 +96,7 @@ def read_meta(folder: str) -> dict:
     path = os.path.join(folder, f"{name}_meta.json")
     if not os.path.isfile(path):
         return {}
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -152,6 +152,8 @@ def _resample(points: np.ndarray, closed: bool, ds: float):
     """Points at a constant spacing (closed: ``length / round(length / ds)``)."""
     s = _arc_length(points, closed)
     length = s[-1]
+    if length <= 0:
+        raise ValueError("center line has zero length")
     n = max(int(round(length / ds)), 2)
     pts = np.vstack((points, points[:1])) if closed else points
     s_new = np.linspace(0, length, n, endpoint=not closed)
@@ -221,12 +223,16 @@ def _start_station(
 
 def to_lts(
     track: Track,
-    params: LtsParams = None,
+    params: Optional[LtsParams] = None,
     meta: Optional[dict] = None,
     provenance: str = "",
 ) -> LtsTrack:
     """The LTS reference line of ``track`` (see the module documentation)."""
     p = params or LtsParams()
+    if p.ds <= 0:
+        raise ValueError(f"ds must be positive, got {p.ds}")
+    if p.smooth_m < 0:
+        raise ValueError(f"smooth_m must be non-negative, got {p.smooth_m}")
     meta = meta or {}
     points, widths = np.asarray(track.center_line, float), np.asarray(
         track.widths, float
@@ -241,7 +247,10 @@ def to_lts(
 
     # spline -> constant spacing -> smoothing -> constant spacing again (smoothing changes
     # the spacing a little)
-    longest = np.max(np.hypot(*np.diff(points, axis=0).T))
+    seg_pts = np.vstack((points, points[:1])) if closed else points
+    longest = float(np.max(np.hypot(*np.diff(seg_pts, axis=0).T)))
+    if longest <= 0:
+        raise ValueError(f"{track.name}: center line has zero length")
     per_segment = max(int(np.ceil(longest / (p.ds / 4))), 4)
     dense = _catmull_rom(points, closed, per_segment)
     fine, _ = _resample(dense, closed, p.ds / 4)
@@ -254,8 +263,8 @@ def to_lts(
     s_points = s[
         np.argmin(np.hypot(*(line[None] - points[:, None]).transpose(2, 0, 1)), 1)
     ]
+    order = np.argsort(s_points)
     if closed:
-        order = np.argsort(s_points)
         w = np.column_stack(
             [
                 np.interp(s, s_points[order], widths[order, k], period=length)
@@ -263,7 +272,9 @@ def to_lts(
             ]
         )
     else:
-        w = np.column_stack([np.interp(s, s_points, widths[:, k]) for k in (0, 1)])
+        w = np.column_stack(
+            [np.interp(s, s_points[order], widths[order, k]) for k in (0, 1)]
+        )
 
     s_start = _start_station(line, s, track, closed, length)
     if closed and s_start is not None:
@@ -331,7 +342,7 @@ class OpenCourseError(ValueError):
 def export_folder(
     folder: str,
     out: str,
-    params: LtsParams = None,
+    params: Optional[LtsParams] = None,
     force: bool = False,
     allow_open: bool = False,
 ) -> LtsTrack:

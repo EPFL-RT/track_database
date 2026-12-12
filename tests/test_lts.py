@@ -177,3 +177,17 @@ def test_closed_start_line_across_the_end_of_the_loop():
         track.colors, track.sides = ["big_orange"] * 4, ["unknown"] * 4
         lts = to_lts(track)
         np.testing.assert_allclose([lts.x[0], lts.y[0]], [-10, 0], atol=0.3)
+
+
+def test_invalid_params_and_zero_length_rejected():
+    with pytest.raises(ValueError, match="ds"):
+        to_lts(circle(), LtsParams(ds=0.0))
+    with pytest.raises(ValueError, match="smooth_m"):
+        to_lts(circle(), LtsParams(smooth_m=-1.0))
+    degenerate = Track(
+        "zero",
+        center_line=np.zeros((3, 2)),
+        widths=np.ones((3, 2)),
+    )
+    with pytest.raises(ValueError, match="zero length"):
+        to_lts(degenerate, LtsParams(closed=False))
