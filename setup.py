@@ -26,5 +26,6 @@ setup(
     long_description_content_type="text/markdown",
     python_requires=">=3.9",
     install_requires=requirements,
+    extras_require={"lts": ["scipy"]},
     entry_points={"console_scripts": ["track-db=track_database.cli:main"]},
 )

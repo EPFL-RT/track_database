@@ -1,6 +1,6 @@
 # track_database
 
-A command line tool (and small Python package) to **check, plot, generate and mirror**
+A command line tool (and small Python package) to **check, plot, generate, mirror and export**
 Formula Student track folders. The tracks themselves live in BRAINS, which reads
 them with its own readers.
 
@@ -41,6 +41,39 @@ track-db mirror ~/brains/tracks/fsds_competition_1 ~/brains/tracks/fsds_competit
 - `mirror` writes the mirror image of a track, named after its new folder. It mirrors
   across the start axis, so the start and its direction don't change. Blue and yellow
   cones are swapped so that blue cones stay on the left.
+
+## Export to the lap time simulator
+
+```bash
+pip install "track_database[lts] @ git+https://github.com/EPFL-RT/track_database.git"  # adds scipy
+track-db export lts ~/brains/tracks --out ~/lts_tracks        # every track of a tracks folder
+track-db export lts ~/brains/tracks/fsds_competition_1 --out ~/lts_tracks --ds 0.25 --smooth 1
+```
+
+`export lts` writes `<out>/<name>/<name>_track.mat` for the EPFL RT lap time simulator (LTS),
+a MATLAB struct `T` with the fields of the LTS tracks: column vectors `s` (from 0, [m]), `x`,
+`y` [m], `psi` (continuous heading [rad]), `kappa` (positive to the left [1/m]), and
+`length_m`. It adds `closed`, `wL`/`wR` (left/right widths [m]), `edgeL`/`edgeR` (borders,
+N x 2), `s_start_line`, `name` and `provenance`; `<name>_track.csv` has `s, x, y, psi, kappa,
+wL, wR`.
+The reference line is the center line, joined by a centripetal Catmull-Rom spline, resampled
+every `--ds` and smoothed (`--smooth`, a Gaussian with Tukey's twicing, which keeps the
+corner radii: on a 4.5 m circle the length and curvature are within 0.1 %).
+
+- A track is **closed** when its center line ends within 1.5 times its longest segment of its
+  first point (a repeated first point is fine). `--closed` / `--open` or `"closed"` in
+  `<name>_meta.json` override it. A closed track does not repeat its first point and starts
+  (s = 0) at its start line (the big orange cones).
+- An **open** track (e.g. an autocross) keeps its first center line point as s = 0: on the
+  BRAINS tracks, the spawn 6 m before the start line (`s_start_line` gives the line).
+- **Open courses are refused** unless `--allow-open` is given: the LTS `make_trajectory`
+  closes every track (it joins the last point to the first and makes the speed profile
+  periodic), so an open course needs an open-course trajectory in the LTS first.
+- Existing `<name>_track` files are not replaced without `--force`.
+- Tracks with contract errors are not exported (run `track-db check`).
+
+`<name>_meta.json` is optional. Besides what `generate random` writes, `export lts` reads
+`"closed"` (true or false) and `"provenance"` (a string) from it.
 
 ## Track contract
 
@@ -84,6 +117,10 @@ track.cones, track.colors, track.sides     # (N, 2) positions, one color and sid
 track.center_line, track.widths            # (M, 2) points, (M, 2) right and left widths
 save_track(mirror(track), "/tmp/tracks")   # writes /tmp/tracks/fsds_competition_1/
 check_track("/tmp/tracks/fsds_competition_1").errors
+
+from track_database.lts import save_lts, to_lts
+lts = to_lts(track)                        # s, x, y, psi, kappa, length_m, closed, ...
+save_lts(lts, "/tmp/lts_tracks")           # <name>/<name>_track.mat (needs scipy)
 ```
 
 ## Development
