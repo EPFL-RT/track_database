@@ -93,18 +93,21 @@ def _generate_fs(args) -> int:
     prefix = args.prefix or f"fs_{args.event}_"
     seeds = range(args.start_seed, args.start_seed + args.count)
     names = [f"{prefix}{seed:03d}" for seed in seeds]
-    existing = [n for n in names if os.path.exists(os.path.join(args.out, n))]
+    out = os.path.expanduser(args.out)
+    existing = [n for n in names if os.path.exists(os.path.join(out, n))]
     if existing and not args.force:
         print(
-            f"{', '.join(existing)} already exist in {args.out}, "
+            f"{', '.join(existing)} already exist in {out}, "
             "use --force to overwrite them",
             file=sys.stderr,
         )
         return 1
     for seed, name in zip(seeds, names):
         track, info = generate_fs_track(seed, name, params)
-        folder = save_track(track, args.out, decimals=4)
-        with open(os.path.join(folder, f"{name}_meta.json"), "w") as f:
+        folder = save_track(track, out, decimals=4)
+        with open(
+            os.path.join(folder, f"{name}_meta.json"), "w", encoding="utf-8"
+        ) as f:
             f.write(json.dumps(info, indent=2) + "\n")
         c = info["checks"]
         print(

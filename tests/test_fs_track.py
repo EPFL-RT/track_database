@@ -128,3 +128,12 @@ def test_cli_generate_fs(tmp_path):
             meta = json.load(f)
         assert meta["closed"] is False and meta["event"] == "autocross"
         load_track(folder)
+
+
+def test_invalid_fs_params_rejected():
+    with pytest.raises(ValueError, match="event"):
+        generate_fs_track(0, "bad", FsTrackParams(event="skidpad"))
+    with pytest.raises(ValueError, match="direction"):
+        generate_fs_track(0, "bad", FsTrackParams(direction="left"))
+    with pytest.raises(ValueError, match="spacing"):
+        generate_fs_track(0, "bad", FsTrackParams(spacing=0.0))

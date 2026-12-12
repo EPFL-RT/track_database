@@ -317,20 +317,31 @@ def _checks(x, y, kappa, width, closed, spacing):
     sep = np.abs(np.subtract.outer(np.arange(len(c)), np.arange(len(c))))
     sep = np.minimum(sep, len(c) - sep) if closed else sep
     gap = np.hypot(*(c[:, None] - c[None]).transpose(2, 0, 1)) - width
+    max_k = float(np.abs(kappa).max())
     return dict(
         straight_max_m=float(np.diff(edges)[::2].max(initial=0) * spacing),
-        clearance_m=float(gap[sep >= 30].min()),
-        min_radius_m=float(1 / np.abs(kappa).max()),
+        clearance_m=float(gap[sep >= 30].min(initial=math.inf)),
+        min_radius_m=1.0 / max_k if max_k > 0 else math.inf,
         width_m=float(width),
     )
 
 
-def generate_fs_track(seed: int, name: str, params: FsTrackParams = None):
+def generate_fs_track(seed: int, name: str, params: Optional[FsTrackParams] = None):
     """One procedural FS track. Returns (Track, info): seed, event, length, features with their
     center line stations, checks, number of candidates and parameters."""
     p = params or FsTrackParams()
     if p.event not in EVENTS:
         raise ValueError(f"event must be one of {EVENTS}")
+    if p.direction not in ("ccw", "cw", "random"):
+        raise ValueError(f"direction must be ccw, cw or random, got {p.direction!r}")
+    if p.target_length <= 0:
+        raise ValueError(f"target_length must be positive, got {p.target_length}")
+    if p.min_radius <= 0:
+        raise ValueError(f"min_radius must be positive, got {p.min_radius}")
+    if p.spacing <= 0:
+        raise ValueError(f"spacing must be positive, got {p.spacing}")
+    if p.max_tries < 1:
+        raise ValueError(f"max_tries must be >= 1, got {p.max_tries}")
     rng, closed, why = np.random.default_rng(seed), p.event == "endurance", ""
     for attempt in range(1, p.max_tries + 1):
         try:
@@ -416,7 +427,10 @@ def generate_fs_track(seed: int, name: str, params: FsTrackParams = None):
 
     r = math.pi / 2 - psi[0]  # BRAINS frame: spawn at (0, 0) facing +y
     m = np.array([[math.cos(r), -math.sin(r)], [math.sin(r), math.cos(r)]])
-    frame = lambda pts: (np.asarray(pts) - line[0]) @ m.T  # noqa: E731
+
+    def frame(pts):
+        return (np.asarray(pts) - line[0]) @ m.T
+
     widths = np.full((len(line), 2), width / 2)
     track = Track(name, frame(cones), colors, sides, frame(line), widths)
     info = dict(
